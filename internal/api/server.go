@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,7 +36,7 @@ import (
 type Server struct {
 	store        *store.Store
 	backupDir    string
-	mux          *http.ServeMux
+	mux          *methodRouter
 	renderMu     sync.Mutex
 	renderTokens map[string]time.Time
 }
@@ -44,7 +45,7 @@ func NewServer(st *store.Store, webFS fs.FS, backupDir string) *Server {
 	s := &Server{
 		store:        st,
 		backupDir:    backupDir,
-		mux:          http.NewServeMux(),
+		mux:          newMethodRouter(),
 		renderTokens: make(map[string]time.Time),
 	}
 	s.routes(webFS)
@@ -297,7 +298,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 }
 
 func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	id, err := strconv.ParseInt(pathParam(r, name), 10, 64)
 	if err != nil || id <= 0 {
 		writeError(w, http.StatusBadRequest, "invalid "+name)
 		return 0, false
@@ -320,7 +321,7 @@ func (s *Server) handleStates(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleGetBrandAsset(w http.ResponseWriter, r *http.Request) {
-	kind := r.PathValue("kind")
+	kind := pathParam(r, "kind")
 	data, mime, err := s.store.GetBrandAsset(r.Context(), kind)
 	if err != nil {
 		handleStoreError(w, err)
@@ -333,7 +334,7 @@ func (s *Server) handleGetBrandAsset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUploadBrandAsset(w http.ResponseWriter, r *http.Request) {
-	kind := r.PathValue("kind")
+	kind := pathParam(r, "kind")
 	if kind != "logo" && kind != "signature" {
 		writeError(w, http.StatusBadRequest, "invalid asset kind")
 		return
@@ -370,7 +371,7 @@ func (s *Server) handleUploadBrandAsset(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleDeleteBrandAsset(w http.ResponseWriter, r *http.Request) {
-	kind := r.PathValue("kind")
+	kind := pathParam(r, "kind")
 	if kind != "logo" && kind != "signature" {
 		writeError(w, http.StatusBadRequest, "invalid asset kind")
 		return
@@ -1060,7 +1061,7 @@ func (s *Server) handleSaveBackup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDownloadBackupFile(w http.ResponseWriter, r *http.Request) {
-	full, err := store.SafeBackupPath(s.backupDir, r.PathValue("name"))
+	full, err := store.SafeBackupPath(s.backupDir, pathParam(r, "name"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -1075,13 +1076,13 @@ func (s *Server) handleDownloadBackupFile(w http.ResponseWriter, r *http.Request
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, r.PathValue("name")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, pathParam(r, "name")))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }
 
 func (s *Server) handleDeleteBackupFile(w http.ResponseWriter, r *http.Request) {
-	full, err := store.SafeBackupPath(s.backupDir, r.PathValue("name"))
+	full, err := store.SafeBackupPath(s.backupDir, pathParam(r, "name"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -1155,7 +1156,7 @@ func (s *Server) handleRestoreBackupFile(w http.ResponseWriter, r *http.Request)
 	if !adminOnly(w, r) {
 		return
 	}
-	full, err := store.SafeBackupPath(s.backupDir, r.PathValue("name"))
+	full, err := store.SafeBackupPath(s.backupDir, pathParam(r, "name"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -1285,14 +1286,34 @@ func safeFilename(name string) string {
 	return s
 }
 
-func (s *Server) renderInvoicePDF(ctx context.Context, reqHost string, inv store.Invoice) ([]byte, error) {
-	chromeBin := ""
-	for _, cand := range []string{"google-chrome", "chromium", "chromium-browser"} {
+func findHeadlessBrowser() string {
+	cands := []string{"google-chrome", "chromium", "chromium-browser"}
+	if runtime.GOOS == "windows" {
+		cands = append(cands,
+			"chrome", "msedge",
+			`C:\Program Files\Google\Chrome\Application\chrome.exe`,
+			`C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`,
+			`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`,
+			`C:\Program Files\Microsoft\Edge\Application\msedge.exe`,
+			`C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe`,
+		)
+	}
+	for _, cand := range cands {
+		if filepath.IsAbs(cand) {
+			if _, err := os.Stat(cand); err == nil {
+				return cand
+			}
+			continue
+		}
 		if p, err := exec.LookPath(cand); err == nil {
-			chromeBin = p
-			break
+			return p
 		}
 	}
+	return ""
+}
+
+func (s *Server) renderInvoicePDF(ctx context.Context, reqHost string, inv store.Invoice) ([]byte, error) {
+	chromeBin := findHeadlessBrowser()
 	if chromeBin == "" {
 		return nil, errors.New("Chrome/Chromium is not installed for PDF generation")
 	}
@@ -1702,7 +1723,15 @@ func (s *Server) handleOpenExternal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid http/https URL")
 		return
 	}
-	cmd := exec.Command("xdg-open", u.String())
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("cmd", "/c", "start", "", u.String())
+	case "darwin":
+		cmd = exec.Command("open", u.String())
+	default:
+		cmd = exec.Command("xdg-open", u.String())
+	}
 	if err := cmd.Start(); err != nil {
 		writeError(w, http.StatusInternalServerError, fmt.Sprintf("could not open browser: %v", err))
 		return
@@ -1916,7 +1945,13 @@ func (s *Server) handleGitHubBackupPush(w http.ResponseWriter, r *http.Request) 
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	script := filepath.Join(dir, "backup-to-github.sh")
-	cmd := exec.CommandContext(ctx, script)
+	var cmd *exec.Cmd
+	if runtime.GOOS == "windows" {
+		script = filepath.Join(dir, "BackupToGitHub.bat")
+		cmd = exec.CommandContext(ctx, "cmd", "/c", script)
+	} else {
+		cmd = exec.CommandContext(ctx, script)
+	}
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -1960,7 +1995,13 @@ func (s *Server) handleGitHubBackupRestore(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	script := filepath.Join(dir, "restore-from-backup.sh")
-	cmd := exec.CommandContext(ctx, script)
+	var cmd *exec.Cmd
+	if runtime.GOOS == "windows" {
+		script = filepath.Join(dir, "RestoreFromBackup.bat")
+		cmd = exec.CommandContext(ctx, "cmd", "/c", script)
+	} else {
+		cmd = exec.CommandContext(ctx, script)
+	}
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {

@@ -294,7 +294,11 @@ func BuildInvoicesExportXLSX(businessName string, rows []InvoiceExportRow) ([]by
 	_ = f.SetColWidth(sheet, "G", "H", 13)
 	_ = f.SetColWidth(sheet, "I", "R", 13)
 	_ = f.SetPanes(sheet, &excelize.Panes{Freeze: true, Split: false, XSplit: 0, YSplit: 3, TopLeftCell: "A4", ActivePane: "bottomLeft"})
-	_ = f.AutoFilter(sheet, fmt.Sprintf("A3:R%d", max(3, len(rows)+3)), nil)
+	lastRow := len(rows) + 3
+	if lastRow < 3 {
+		lastRow = 3
+	}
+	_ = f.AutoFilter(sheet, fmt.Sprintf("A3:R%d", lastRow), nil)
 
 	var buf bytes.Buffer
 	if err := f.Write(&buf); err != nil {
