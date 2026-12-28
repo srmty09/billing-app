@@ -1647,10 +1647,14 @@ async function openSettingsView() {
     renderSidebar();
     return;
   }
-  const [st, backups] = await Promise.all([api("/api/settings"), api("/api/backup/list")]);
+  const [st, backups, ghStatus] = await Promise.all([
+    api("/api/settings"),
+    api("/api/backup/list"),
+    api("/api/backup/github/status").catch(() => ({ remote: "" })),
+  ]);
   state.settings = st;
   renderSidebar();
-  renderSettings(backups);
+  renderSettings(backups, ghStatus);
 }
 
 async function openInvoiceDetail(id) {
@@ -3808,7 +3812,7 @@ function openCreditNoteModal(inv) {
 
 // ---------- Settings (Clean Tabbed Sections) ----------
 
-function renderSettings(backupData) {
+function renderSettings(backupData, ghStatus = { remote: "" }) {
   const st = state.settings;
   const tab = state.settingsTab || "profile";
   const errBox = el("div", { class: "form-error hidden" });
@@ -3915,7 +3919,7 @@ function renderSettings(backupData) {
       });
       renderSidebar();
       toast("Settings saved", "success");
-      if (state.settingsTab === "email") renderSettings(backupData);
+      if (state.settingsTab === "email") renderSettings(backupData, ghStatus);
     } catch (e) { errBox.replaceChildren(icon("alert", "icon"), el("span", { text: e.message })); errBox.classList.remove("hidden"); }
     finally { btn.disabled = false; }
   };
@@ -4074,23 +4078,68 @@ function renderSettings(backupData) {
         }})
       );
     })(),
-    backup: el("div", {},
-      el("h3", { class: "section-title", text: "Local Backup & Restore" }),
-      el("p", { class: "field-hint", style: "margin:0 0 14px", text: `Saved folder: ${backupData?.dir || "./backups"}` }),
-      el("div", { class: "actions-group" },
-        restoreIn,
-        el("a", { class: "btn btn-primary", href: "/api/backup/download", download: `billing-backup-${todayISO()}.json` }, icon("download", "icon-sm"), "Download Backup"),
-        el("button", { type: "button", class: "btn", onClick: async () => { try { const info = await api("/api/backup/save", { method: "POST" }); toast(`Saved ${info.name}`, "success"); await openSettingsView(); } catch (e) { toast(e.message, "error"); } } }, icon("save", "icon-sm"), "Save Snapshot Now"),
-        el("button", { type: "button", class: "btn", onClick: () => restoreIn.click() }, icon("upload", "icon-sm"), "Restore from File")
-      ),
-      backupListEl
-    ),
+    backup: (() => {
+      const ghErr = el("div", { class: "form-error hidden", style: "margin-top:12px" });
+      const ghRepoIn = el("input", { class: "input", value: ghStatus?.remote || "", placeholder: "https://github.com/username/billing-app.git" });
+      const ghPushBtn = el("button", { type: "button", class: "btn btn-primary", onClick: async () => {
+        ghErr.classList.add("hidden");
+        ghPushBtn.disabled = true;
+        ghPushBtn.textContent = "Pushing…";
+        try {
+          const res = await api("/api/backup/github/push", { method: "POST", body: JSON.stringify({ repo_url: ghRepoIn.value.trim() }) });
+          toast(res.output?.includes("No changes") ? "GitHub is already up to date" : "Backed up to GitHub", "success");
+        } catch (e) {
+          setChildren(ghErr, icon("alert", "icon"), el("span", { text: e.message }));
+          ghErr.classList.remove("hidden");
+        } finally {
+          ghPushBtn.disabled = false;
+          setChildren(ghPushBtn, icon("upload", "icon-sm"), "Backup to GitHub");
+        }
+      }}, icon("upload", "icon-sm"), "Backup to GitHub");
+
+      const ghRestoreBtn = el("button", { type: "button", class: "btn", onClick: async () => {
+        if (!confirm("Pull the latest backup from GitHub and restore your database? Current local data will be replaced with the GitHub backup.")) return;
+        ghErr.classList.add("hidden");
+        ghRestoreBtn.disabled = true;
+        ghRestoreBtn.textContent = "Restoring…";
+        try {
+          await api("/api/backup/github/restore", { method: "POST", body: JSON.stringify({ repo_url: ghRepoIn.value.trim() }) });
+          toast("Database restored from GitHub", "success");
+          await loadCore();
+          await openSettingsView();
+        } catch (e) {
+          setChildren(ghErr, icon("alert", "icon"), el("span", { text: e.message }));
+          ghErr.classList.remove("hidden");
+        } finally {
+          ghRestoreBtn.disabled = false;
+          setChildren(ghRestoreBtn, icon("download", "icon-sm"), "Restore from GitHub");
+        }
+      }}, icon("download", "icon-sm"), "Restore from GitHub");
+
+      return el("div", {},
+        el("h3", { class: "section-title", text: "Local Backup & Restore" }),
+        el("p", { class: "field-hint", style: "margin:0 0 14px", text: `Saved folder: ${backupData?.dir || "./backups"}` }),
+        el("div", { class: "actions-group" },
+          restoreIn,
+          el("a", { class: "btn btn-primary", href: "/api/backup/download", download: `billing-backup-${todayISO()}.json` }, icon("download", "icon-sm"), "Download Backup"),
+          el("button", { type: "button", class: "btn", onClick: async () => { try { const info = await api("/api/backup/save", { method: "POST" }); toast(`Saved ${info.name}`, "success"); await openSettingsView(); } catch (e) { toast(e.message, "error"); } } }, icon("save", "icon-sm"), "Save Snapshot Now"),
+          el("button", { type: "button", class: "btn", onClick: () => restoreIn.click() }, icon("upload", "icon-sm"), "Restore from File")
+        ),
+        backupListEl,
+        el("div", { class: "section-block", style: "margin-top:22px;padding-top:18px" },
+          el("h3", { class: "section-title", text: "GitHub Cloud Backup & Recovery" }),
+          el("div", { class: "field", style: "margin-bottom:12px" }, el("label", { text: "GitHub Repository URL" }), ghRepoIn),
+          el("div", { class: "actions-group" }, ghPushBtn, ghRestoreBtn),
+          ghErr
+        )
+      );
+    })(),
   };
 
   appEl.replaceChildren(
     el("div", { class: "settings-layout" },
       el("div", { class: "settings-tabs" }, sections.map(([key, ic, label]) =>
-        el("button", { type: "button", class: `sb-link ${tab === key ? "active" : ""}`, onClick: () => { state.settingsTab = key; savePrefs({ settingsTab: key }); navigate(`#/settings/${key}`, true); renderSettings(backupData); } }, icon(ic, "icon-sm"), el("span", { class: "sb-label", text: label }))
+        el("button", { type: "button", class: `sb-link ${tab === key ? "active" : ""}`, onClick: () => { state.settingsTab = key; savePrefs({ settingsTab: key }); navigate(`#/settings/${key}`, true); renderSettings(backupData, ghStatus); } }, icon(ic, "icon-sm"), el("span", { class: "sb-label", text: label }))
       )),
       el("div", { class: "card card-pad" }, errBox, panels[tab] || panels.profile)
     )

@@ -92,6 +92,9 @@ func (s *Server) routes(webFS fs.FS) {
 	s.mux.HandleFunc("POST /api/backup/save", s.handleSaveBackup)
 	s.mux.HandleFunc("POST /api/backup/restore", s.handleRestoreBackup)
 	s.mux.HandleFunc("POST /api/backup/restore/{name}", s.handleRestoreBackupFile)
+	s.mux.HandleFunc("GET /api/backup/github/status", s.handleGitHubBackupStatus)
+	s.mux.HandleFunc("POST /api/backup/github/push", s.handleGitHubBackupPush)
+	s.mux.HandleFunc("POST /api/backup/github/restore", s.handleGitHubBackupRestore)
 
 	s.mux.HandleFunc("GET /api/items", s.handleListItems)
 	s.mux.HandleFunc("POST /api/items", s.handleCreateItem)
@@ -1856,4 +1859,117 @@ func (s *Server) handleAuthUpdatePIN(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "updated"})
+}
+
+func (s *Server) resolveAppDir() string {
+	if _, err := os.Stat("backup-to-github.sh"); err == nil {
+		if wd, err := os.Getwd(); err == nil {
+			return wd
+		}
+	}
+	if exe, err := os.Executable(); err == nil {
+		return filepath.Dir(exe)
+	}
+	return "."
+}
+
+func isValidGitHubRepoURL(raw string) bool {
+	u := strings.TrimSpace(raw)
+	if u == "" {
+		return false
+	}
+	if strings.ContainsAny(u, " \t\r\n;|&$`") {
+		return false
+	}
+	return strings.HasPrefix(u, "https://github.com/") || strings.HasPrefix(u, "git@github.com:")
+}
+
+func (s *Server) handleGitHubBackupStatus(w http.ResponseWriter, r *http.Request) {
+	if !adminOnly(w, r) {
+		return
+	}
+	dir := s.resolveAppDir()
+	out, err := exec.CommandContext(r.Context(), "git", "-C", dir, "remote", "get-url", "origin").CombinedOutput()
+	remote := ""
+	if err == nil {
+		remote = strings.TrimSpace(string(out))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"remote": remote})
+}
+
+func (s *Server) handleGitHubBackupPush(w http.ResponseWriter, r *http.Request) {
+	if !adminOnly(w, r) {
+		return
+	}
+	var body struct {
+		RepoURL string `json:"repo_url"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	dir := s.resolveAppDir()
+	if repo := strings.TrimSpace(body.RepoURL); repo != "" {
+		if !isValidGitHubRepoURL(repo) {
+			writeError(w, http.StatusBadRequest, "invalid GitHub repository URL")
+			return
+		}
+		_ = exec.CommandContext(r.Context(), "git", "-C", dir, "remote", "set-url", "origin", repo).Run()
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	script := filepath.Join(dir, "backup-to-github.sh")
+	cmd := exec.CommandContext(ctx, script)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = err.Error()
+		}
+		writeError(w, http.StatusBadGateway, msg)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "output": strings.TrimSpace(string(out))})
+}
+
+func (s *Server) handleGitHubBackupRestore(w http.ResponseWriter, r *http.Request) {
+	if !adminOnly(w, r) {
+		return
+	}
+	var body struct {
+		RepoURL string `json:"repo_url"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	dir := s.resolveAppDir()
+	if repo := strings.TrimSpace(body.RepoURL); repo != "" {
+		if !isValidGitHubRepoURL(repo) {
+			writeError(w, http.StatusBadRequest, "invalid GitHub repository URL")
+			return
+		}
+		if out, err := exec.CommandContext(r.Context(), "git", "-C", dir, "remote", "set-url", "origin", repo).CombinedOutput(); err != nil {
+			writeError(w, http.StatusBadRequest, strings.TrimSpace(string(out)))
+			return
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, "git", "-C", dir, "pull", "--ff-only", "origin", "main").CombinedOutput(); err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = err.Error()
+		}
+		writeError(w, http.StatusBadGateway, msg)
+		return
+	}
+	script := filepath.Join(dir, "restore-from-backup.sh")
+	cmd := exec.CommandContext(ctx, script)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = err.Error()
+		}
+		writeError(w, http.StatusInternalServerError, msg)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "restored", "output": strings.TrimSpace(string(out))})
 }
