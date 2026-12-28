@@ -1,0 +1,6 @@
+billing-app
+.pgdata/
+.chrome-profile/
+backups/
+.env
+*.log

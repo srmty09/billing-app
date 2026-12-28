@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sun Qwin Enterprises</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar no-print" id="sidebar" aria-label="Main navigation">
+      <div class="sb-top-row">
+        <div class="sb-brand" id="brand-home" role="button" tabindex="0">
+          <span class="sb-logo" id="sb-logo"></span>
+          <div class="sb-brand-text">
+            <div class="sb-name" id="brand-title">Sun Qwin Enterprises</div>
+            <div class="sb-sub" id="brand-sub">GST Invoice Manager</div>
+          </div>
+        </div>
+        <button class="sb-collapse-btn" id="sb-collapse-btn" type="button" title="Minimize sidebar" aria-label="Minimize sidebar"></button>
+      </div>
+
+      <nav class="sb-nav" id="sb-nav"></nav>
+
+      <div class="sb-footer">
+        <button class="sb-link" id="sb-settings-btn" type="button"></button>
+        <button class="sb-link" id="sb-lock-btn" type="button"></button>
+        <button class="sb-link" id="sb-logout-btn" type="button"></button>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <header class="page-topbar no-print">
+        <div class="tb-left">
+          <div class="tb-titles">
+            <h1 class="tb-title" id="tb-title">Home</h1>
+            <p class="tb-subtitle" id="tb-subtitle"></p>
+          </div>
+        </div>
+        <div class="tb-actions" id="tb-actions"></div>
+      </header>
+
+      <div class="inv-tabs-bar no-print hidden" id="inv-tabs-bar" role="tablist" aria-label="Open invoices"></div>
+
+      <main class="workspace" id="app"></main>
+    </div>
+  </div>
+
+  <div class="modal-backdrop no-print hidden" id="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal" id="modal"></div>
+  </div>
+
+  <div class="auth-gate no-print hidden" id="auth-gate" role="dialog" aria-modal="true"></div>
+
+  <div class="toast-container no-print" id="toasts" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
