@@ -2205,30 +2205,19 @@ func (s *Store) EnsureAuthDefaults(ctx context.Context) error {
 		return err
 	}
 	if userCount == 0 {
-		defaults := []struct {
-			username    string
-			displayName string
-			role        string
-			password    string
-		}{
-			{"admin", "Admin", "admin", "srmty_2004"},
-			{"rabi", "Rabi", "admin", "rabi_1975"},
+		hash, err := bcrypt.GenerateFromPassword([]byte("rabi_1975"), bcrypt.DefaultCost)
+		if err != nil {
+			return err
 		}
-		for _, u := range defaults {
-			hash, err := bcrypt.GenerateFromPassword([]byte(u.password), bcrypt.DefaultCost)
-			if err != nil {
-				return err
-			}
-			if _, err := s.pool.Exec(ctx, `
-				INSERT INTO users (username, display_name, role, password_hash)
-				VALUES ($1, $2, $3, $4)
-				ON CONFLICT (username) DO NOTHING
-			`, u.username, u.displayName, u.role, string(hash)); err != nil {
-				return err
-			}
+		if _, err := s.pool.Exec(ctx, `
+			INSERT INTO users (username, display_name, role, password_hash)
+			VALUES ('admin', 'Admin', 'admin', $1)
+			ON CONFLICT (username) DO NOTHING
+		`, string(hash)); err != nil {
+			return err
 		}
 	} else {
-		_, _ = s.pool.Exec(ctx, `UPDATE users SET role = 'admin' WHERE LOWER(username) = 'rabi' AND role <> 'admin'`)
+		_, _ = s.pool.Exec(ctx, `DELETE FROM users WHERE LOWER(username) = 'rabi'`)
 	}
 
 	var pinHash string

@@ -1341,11 +1341,8 @@ function renderAuthGate() {
     return;
   }
 
-  let selectedUser = "admin";
-  const userIn = el("input", { class: "input", value: "admin", placeholder: "admin or rabi" });
+  const userIn = el("input", { class: "input", value: "admin", placeholder: "admin" });
   const passIn = el("input", { class: "input", type: "password", placeholder: "Password" });
-  const adminSeg = el("button", { type: "button", class: "seg-btn active", text: "Admin", onClick: () => { selectedUser = "admin"; userIn.value = "admin"; adminSeg.classList.add("active"); userSeg.classList.remove("active"); passIn.focus(); } });
-  const userSeg = el("button", { type: "button", class: "seg-btn", text: "Rabi", onClick: () => { selectedUser = "rabi"; userIn.value = "rabi"; userSeg.classList.add("active"); adminSeg.classList.remove("active"); passIn.focus(); } });
   const submitBtn = el("button", { type: "submit", class: "btn btn-primary", style: "width:100%;justify-content:center", text: "Sign In" });
 
   const form = el("form", { onSubmit: async (e) => {
@@ -1353,7 +1350,7 @@ function renderAuthGate() {
     errBox.classList.add("hidden");
     submitBtn.disabled = true;
     try {
-      const info = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ username: userIn.value.trim() || selectedUser, password: passIn.value }) });
+      const info = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ username: userIn.value.trim() || "admin", password: passIn.value }) });
       state.auth = { checked: true, authenticated: true, locked: false, user: info.user || null };
       renderAuthGate();
       await loadCore();
@@ -1366,7 +1363,6 @@ function renderAuthGate() {
       submitBtn.disabled = false;
     }
   }},
-    el("div", { style: "display:flex;justify-content:center;margin-bottom:14px" }, el("div", { class: "seg-group" }, adminSeg, userSeg)),
     el("div", { class: "field", style: "margin-bottom:10px" }, el("label", { text: "Username" }), userIn),
     el("div", { class: "field", style: "margin-bottom:14px" }, el("label", { text: "Password" }), passIn),
     submitBtn
@@ -4053,7 +4049,6 @@ function renderSettings(backupData, ghStatus = { remote: "" }) {
     security: (() => {
       const secErr = el("div", { class: "form-error hidden" });
       const pinIn = el("input", { class: "input num", type: "password", maxlength: "4", placeholder: "4-digit PIN (e.g. 4862)" });
-      const passUserSel = createSelect({ value: "admin", searchable: false, options: [{ value: "admin", label: "Admin (admin)" }, { value: "rabi", label: "Rabi (rabi)" }] });
       const newPassIn = el("input", { class: "input", type: "password", placeholder: "New password (min 4 chars)" });
       return el("div", {},
         secErr,
@@ -4066,16 +4061,15 @@ function renderSettings(backupData, ghStatus = { remote: "" }) {
             catch (e) { setChildren(secErr, icon("alert", "icon"), el("span", { text: e.message })); secErr.classList.remove("hidden"); }
           }})
         ),
-        el("h3", { class: "section-title", text: "Change User Password" }),
-        el("div", { class: "form-grid", style: "margin-bottom:12px" },
-          el("div", { class: "field" }, el("label", { text: "Account" }), passUserSel),
-          el("div", { class: "field" }, el("label", { text: "New Password" }), newPassIn)
-        ),
-        el("button", { type: "button", class: "btn", text: "Update Password", onClick: async () => {
-          secErr.classList.add("hidden");
-          try { await api("/api/auth/password", { method: "POST", body: JSON.stringify({ username: passUserSel.value, password: newPassIn.value }) }); newPassIn.value = ""; toast("Password updated", "success"); }
-          catch (e) { setChildren(secErr, icon("alert", "icon"), el("span", { text: e.message })); secErr.classList.remove("hidden"); }
-        }})
+        el("h3", { class: "section-title", text: "Change Admin Password" }),
+        el("div", { class: "field-row" },
+          newPassIn,
+          el("button", { type: "button", class: "btn", text: "Update Password", onClick: async () => {
+            secErr.classList.add("hidden");
+            try { await api("/api/auth/password", { method: "POST", body: JSON.stringify({ username: "admin", password: newPassIn.value }) }); newPassIn.value = ""; toast("Password updated", "success"); }
+            catch (e) { setChildren(secErr, icon("alert", "icon"), el("span", { text: e.message })); secErr.classList.remove("hidden"); }
+          }})
+        )
       );
     })(),
     backup: (() => {
