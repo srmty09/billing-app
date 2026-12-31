@@ -5,6 +5,29 @@ cd /d "%~dp0"
 set "APP_DIR=%~dp0"
 if "%APP_DIR:~-1%"=="\" set "APP_DIR=%APP_DIR:~0,-1%"
 
+set "PGBIN=%APP_DIR%\pgsql\bin"
+set "PGDATA=%APP_DIR%\pgdata"
+set "PGLOG=%APP_DIR%\postgres.log"
+
+if exist "%PGBIN%\pg_ctl.exe" (
+  if not exist "%PGDATA%\PG_VERSION" (
+    echo Initializing local PostgreSQL database...
+    set "PWFILE=%TEMP%\pgpw_%RANDOM%.txt"
+    >"!PWFILE!" <nul set /p "=billing"
+    "%PGBIN%\initdb.exe" -D "%PGDATA%" -U billing --auth=scram-sha-256 --pwfile="!PWFILE!" >nul
+    del /q "!PWFILE!" 2>nul
+  )
+  "%PGBIN%\pg_ctl.exe" -D "%PGDATA%" status >nul 2>&1
+  if errorlevel 1 (
+    "%PGBIN%\pg_ctl.exe" -D "%PGDATA%" -l "%PGLOG%" -o "-p 5432 -h 127.0.0.1" start >nul
+  )
+  set "PGPASSWORD=billing"
+  "%PGBIN%\psql.exe" -h 127.0.0.1 -p 5432 -U billing -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='billing'" | findstr /b "1" >nul 2>&1
+  if errorlevel 1 (
+    "%PGBIN%\psql.exe" -h 127.0.0.1 -p 5432 -U billing -d postgres -c "CREATE DATABASE billing OWNER billing;" >nul
+  )
+)
+
 if not exist "%APP_DIR%\.env" (
   (
     echo DATABASE_URL=postgres://billing:billing@127.0.0.1:5432/billing?sslmode=disable
