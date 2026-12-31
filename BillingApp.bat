@@ -49,7 +49,7 @@ if not exist "%EXE%" (
 
 start "" /B "%EXE%" >> "%APP_DIR%\billing-app.log" 2>&1
 
-timeout /t 2 /nobreak >nul
+"%SystemRoot%\System32\timeout.exe" /t 2 /nobreak >nul
 
 if exist "C:\Program Files\Google\Chrome\Application\chrome.exe" (
   start "" "C:\Program Files\Google\Chrome\Application\chrome.exe" --app=http://127.0.0.1:8080 --new-window --window-size=1320,860
