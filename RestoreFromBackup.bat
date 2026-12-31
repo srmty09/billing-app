@@ -22,9 +22,9 @@ if exist "%PGBIN%\psql.exe" (
   if errorlevel 1 (
     "%PGBIN%\pg_ctl.exe" -D "%PGDATA%" -l "%PGLOG%" -o "-p 5432 -h 127.0.0.1" start >nul
   )
-  "%PSQL%" -h 127.0.0.1 -p 5432 -U billing -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='billing'" | findstr /b "1" >nul 2>&1
+  "%PGBIN%\psql.exe" -h 127.0.0.1 -p 5432 -U billing -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='billing'" | findstr /b "1" >nul 2>&1
   if errorlevel 1 (
-    "%PSQL%" -h 127.0.0.1 -p 5432 -U billing -d postgres -c "CREATE DATABASE billing OWNER billing;" >nul
+    "%PGBIN%\psql.exe" -h 127.0.0.1 -p 5432 -U billing -d postgres -c "CREATE DATABASE billing OWNER billing;" >nul
   )
 ) else if exist "C:\Program Files\PostgreSQL\14\bin\psql.exe" (
   set "PSQL=C:\Program Files\PostgreSQL\14\bin\psql.exe"
