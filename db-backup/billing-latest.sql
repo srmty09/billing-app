@@ -2,7 +2,6 @@
 -- PostgreSQL database dump
 --
 
-\restrict WxC8vD7GccWlPe5pRam4a27gRWZ7v59KZ5BHqdR3eUH90RedCEvqXCpUq3l339t
 
 -- Dumped from database version 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1)
 -- Dumped by pg_dump version 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1)
@@ -1015,5 +1014,4 @@ ALTER TABLE ONLY public.user_sessions
 -- PostgreSQL database dump complete
 --
 
-\unrestrict WxC8vD7GccWlPe5pRam4a27gRWZ7v59KZ5BHqdR3eUH90RedCEvqXCpUq3l339t
 
