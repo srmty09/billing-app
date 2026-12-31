@@ -32,8 +32,8 @@ PGPASSWORD=billing pg_dump \
   --exclude-table-data='public.user_sessions' \
   -f "$DUMP_FILE"
 
-# Strip PostgreSQL 17+/18 \restrict/\unrestrict lines so PostgreSQL 14 (Windows 7) can restore cleanly
-sed -i '/^\\restrict /d; /^\\unrestrict /d' "$DUMP_FILE"
+# Strip PostgreSQL 17+/18-only lines so PostgreSQL 14 (Windows 7) can restore cleanly
+sed -i '/^\\restrict /d; /^\\unrestrict /d; /^SET transaction_timeout = 0;/d' "$DUMP_FILE"
 
 # Stage all tracked changes + the database backup
 git add -A
