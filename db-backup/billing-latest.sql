@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 13nixwP1U7uuy5ke62oo7IUchzLLO4ympB2wiVG4PXJQCOkM6Pt8rBuX3EuMsKy
+\restrict WxC8vD7GccWlPe5pRam4a27gRWZ7v59KZ5BHqdR3eUH90RedCEvqXCpUq3l339t
 
 -- Dumped from database version 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1)
 -- Dumped by pg_dump version 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1)
@@ -684,8 +684,7 @@ COPY public.settings (id, business_name, business_email, business_phone, busines
 --
 
 COPY public.users (id, username, display_name, role, password_hash, created_at, updated_at) FROM stdin;
-1	admin	Admin	admin	$2a$10$fOxMCgRVrUpSZU3bQKK.Gu8sX9yB9.1BhhdJzQeYEwrFMbmmT5J3a	2026-12-28 17:53:41.634832+05:30	2026-12-28 17:53:41.634832+05:30
-2	rabi	Rabi	admin	$2a$10$JAojlRGV25YROJVCwLm1ruIt3292o886dh5/43o3mpGROU2cLBNbm	2026-12-28 17:53:41.68299+05:30	2026-12-28 17:53:41.68299+05:30
+1	admin	Admin	admin	$2a$10$2xsPhEB3z/.I1wgjD5D.V.E1ALRKk92hEF10h5sV7zTPFc9bmCKfG	2026-12-28 18:52:28.97539+05:30	2026-12-28 18:52:28.97539+05:30
 \.
 
 
@@ -749,7 +748,7 @@ SELECT pg_catalog.setval('public.payments_id_seq', 3, true);
 -- Name: users_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.users_id_seq', 2, true);
+SELECT pg_catalog.setval('public.users_id_seq', 1, true);
 
 
 --
@@ -1016,5 +1015,5 @@ ALTER TABLE ONLY public.user_sessions
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 13nixwP1U7uuy5ke62oo7IUchzLLO4ympB2wiVG4PXJQCOkM6Pt8rBuX3EuMsKy
+\unrestrict WxC8vD7GccWlPe5pRam4a27gRWZ7v59KZ5BHqdR3eUH90RedCEvqXCpUq3l339t
 
